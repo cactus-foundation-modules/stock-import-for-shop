@@ -12,6 +12,7 @@ import type {
   StkProbeResult,
   StkSettings,
 } from '@/modules/stock-import-for-shop/lib/types'
+import { InfoTip } from '@/components/admin/InfoTip'
 
 // A sub-tab of shop's settings tab rather than a top-level Settings tab, hosted
 // through the 'shop.settings-sub-tabs' slot (manifest `host`). Shop lends the
@@ -20,10 +21,6 @@ import type {
 const BASE = '/api/m/stock-import-for-shop/admin'
 const muted: React.CSSProperties = { color: 'var(--color-text-muted)' }
 const hint: React.CSSProperties = { ...muted, fontSize: '0.875rem', marginTop: '0.3rem', display: 'block' }
-const field: React.CSSProperties = { marginBottom: '1.25rem' }
-const labelText: React.CSSProperties = { display: 'block', marginBottom: '0.35rem', fontWeight: 500 }
-const twoUp: React.CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }
-const hr: React.CSSProperties = { border: 'none', borderTop: '1px solid var(--color-border)', margin: '1.75rem 0' }
 const heading: React.CSSProperties = { margin: '0 0 0.75rem', fontSize: '1rem', fontWeight: 600 }
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB') : 'never')
@@ -195,8 +192,9 @@ export function StockImportSettingsTab() {
 
           <div className="settings-masonry">
             <div className="card">
-      <div style={field}>
-        <label style={labelText} htmlFor="stk-url">
+      <div className="card-title">Stock file</div>
+      <div className="field">
+        <label htmlFor="stk-url">
           Address of the stock file
         </label>
         <input
@@ -206,17 +204,38 @@ export function StockImportSettingsTab() {
           placeholder="https://example.com/stock.csv"
           value={settings.csvUrl ?? ''}
           onChange={(e) => set('csvUrl', e.target.value)}
-          style={{ width: '100%' }}
         />
-        <span style={hint}>
+        <span className="field-hint">
           A direct link to a CSV your supplier publishes. If the link opens a download in your browser, it will work
           here.
         </span>
       </div>
 
-      <div style={twoUp}>
-        <div style={field}>
-          <label style={labelText} htmlFor="stk-sku-col">
+      <div className="field">
+        <label htmlFor="stk-frequency">
+          Check for new figures
+        </label>
+        <select
+          id="stk-frequency"
+          className="form-input"
+          value={settings.frequencyHours}
+          onChange={(e) => set('frequencyHours', Number(e.target.value))}
+        >
+          {FREQUENCY_OPTIONS.map((option) => (
+            <option key={option.hours} value={option.hours}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <span className="field-hint">
+          Last checked: {fmt(settings.lastRunAt)}. There is a <strong>Fetch Latest Stock</strong> button on your
+          Products page for when you would rather not wait.
+        </span>
+      </div>
+
+      <div className="settings-fields">
+        <div className="field">
+          <label htmlFor="stk-sku-col">
             Column with the product code
           </label>
           <input
@@ -225,12 +244,11 @@ export function StockImportSettingsTab() {
             className="form-input"
             value={settings.skuColumn}
             onChange={(e) => set('skuColumn', e.target.value)}
-            style={{ width: '100%' }}
           />
-          <span style={hint}>Matched against each product&rsquo;s SKU. Capital letters and spaces do not matter.</span>
+          <span className="field-hint">Matched against each product&rsquo;s SKU. Capital letters and spaces do not matter.</span>
         </div>
-        <div style={field}>
-          <label style={labelText} htmlFor="stk-stock-col">
+        <div className="field">
+          <label htmlFor="stk-stock-col">
             Column with the number in stock
           </label>
           <input
@@ -239,19 +257,18 @@ export function StockImportSettingsTab() {
             className="form-input"
             value={settings.stockColumn}
             onChange={(e) => set('stockColumn', e.target.value)}
-            style={{ width: '100%' }}
           />
-          <span style={hint}>
+          <span className="field-hint">
             Often called FreeStock or Quantity. Pick the one that means &ldquo;available to sell&rdquo;.
           </span>
         </div>
       </div>
 
-      <div style={{ marginBottom: '1.25rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-secondary" onClick={test} disabled={testing || !settings.csvUrl}>
           {testing ? 'Having a look…' : 'Test this file'}
         </button>
-        <span style={{ ...muted, fontSize: '0.875rem', marginLeft: '0.75rem' }}>
+        <span className="field-hint">
           Reads the file and reports what it found. Changes nothing.
         </span>
       </div>
@@ -266,81 +283,48 @@ export function StockImportSettingsTab() {
 
             </div>
             <div className="card">
-      <h3 style={heading}>When to check</h3>
-      <div style={field}>
-        <label style={labelText} htmlFor="stk-frequency">
-          Check for new figures
-        </label>
-        <select
-          id="stk-frequency"
-          className="form-input"
-          value={settings.frequencyHours}
-          onChange={(e) => set('frequencyHours', Number(e.target.value))}
-          style={{ maxWidth: '22rem' }}
-        >
-          {FREQUENCY_OPTIONS.map((option) => (
-            <option key={option.hours} value={option.hours}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <span style={hint}>
-          Last checked: {fmt(settings.lastRunAt)}. There is a <strong>Fetch Latest Stock</strong> button on your
-          Products page for when you would rather not wait.
-        </span>
-      </div>
+      <h3 className="card-title">What to do with the figures</h3>
 
-            </div>
-            <div className="card">
-      <h3 style={heading}>What to do with the figures</h3>
-
-      <div style={field}>
-        <label style={labelText} htmlFor="stk-missing">
+      <div className="field">
+        <label htmlFor="stk-missing">
           Products your supplier&rsquo;s file does not mention
+          <InfoTip>Only choose the second one if this file covers your whole catalogue. If it is one supplier&rsquo;s range, it would empty the shelves of everything else.</InfoTip>
         </label>
         <select
           id="stk-missing"
           className="form-input"
           value={settings.missingBehaviour}
           onChange={(e) => set('missingBehaviour', e.target.value === 'ZERO' ? 'ZERO' : 'IGNORE')}
-          style={{ maxWidth: '22rem' }}
         >
           <option value="IGNORE">Leave their stock alone</option>
           <option value="ZERO">Treat them as out of stock</option>
         </select>
-        <span style={hint}>
-          Only choose the second one if this file covers your whole catalogue. If it is one supplier&rsquo;s range,
-          it would empty the shelves of everything else.
-        </span>
       </div>
 
-      <label style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start', cursor: 'pointer', ...field }}>
-        <input
-          type="checkbox"
-          checked={settings.enableTracking}
-          onChange={(e) => set('enableTracking', e.target.checked)}
-          style={{ marginTop: '0.2rem' }}
-        />
-        <span>
-          <span style={{ display: 'block', color: 'var(--color-text)' }}>
-            Actually hold shoppers to these numbers
-          </span>
-          <span style={hint}>
-            Switches stock tracking on for the products this updates, so the shop stops selling something once it has
-            run out. Leave it off and the figures are recorded but never enforced.
-          </span>
-        </span>
-      </label>
+      <div>
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={settings.enableTracking}
+            onChange={(e) => set('enableTracking', e.target.checked)}
+          />
+          Actually hold shoppers to these numbers
+        </label>
+        <p className="field-hint" style={{ margin: '0.25rem 0 0 1.75rem' }}>
+          Switches stock tracking on for the products this updates, so the shop stops selling something once it has
+          run out. Leave it off and the figures are recorded but never enforced.
+        </p>
+      </div>
 
             </div>
             <div className="card">
-      <h3 style={heading}>If the file needs a login</h3>
-      <p style={{ ...muted, fontSize: '0.875rem', marginTop: '-0.25rem', marginBottom: '1rem' }}>
+      <h3 className="card-title">If the file needs a login</h3>
+      <p className="field-hint">
         Most supplier feeds are open. Fill these in only if yours asks for a username and password.
       </p>
-      <div style={twoUp}>
-        <div style={field}>
-          <label style={labelText} htmlFor="stk-user">
+      <div className="settings-fields">
+        <div className="field">
+          <label htmlFor="stk-user">
             Username
           </label>
           <input
@@ -350,11 +334,10 @@ export function StockImportSettingsTab() {
             autoComplete="off"
             value={settings.authUser ?? ''}
             onChange={(e) => set('authUser', e.target.value)}
-            style={{ width: '100%' }}
           />
         </div>
-        <div style={field}>
-          <label style={labelText} htmlFor="stk-pass">
+        <div className="field">
+          <label htmlFor="stk-pass">
             Password
           </label>
           <input
@@ -369,10 +352,9 @@ export function StockImportSettingsTab() {
               setSaved(false)
               setPassword(e.target.value)
             }}
-            style={{ width: '100%' }}
           />
           {settings.hasAuthPassword && (
-            <label style={{ ...hint, display: 'flex', gap: '0.4rem', alignItems: 'center', cursor: 'pointer' }}>
+            <label className="settings-check field-hint">
               <input
                 type="checkbox"
                 checked={clearPassword}
@@ -522,11 +504,7 @@ function MissingProducts({ configured }: { configured: boolean }) {
 
   return (
     <>
-      <h3 style={heading}>Products not in your supplier&rsquo;s file</h3>
-      <p style={{ ...muted, marginTop: '-0.25rem', marginBottom: '1rem' }}>
-        Everything in your shop your supplier&rsquo;s file never mentions. Their stock counts are left exactly as they
-        are, which is right when the file is one supplier&rsquo;s range and worth a look when it is meant to be the lot.
-      </p>
+      <h3 style={heading}>Products not in your supplier&rsquo;s file <InfoTip>Everything in your shop your supplier&rsquo;s file never mentions. Their stock counts are left exactly as they are, which is right when the file is one supplier&rsquo;s range and worth a look when it is meant to be the lot.</InfoTip></h3>
 
       <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <button type="button" className="btn btn-secondary" onClick={load} disabled={loading || !configured}>
