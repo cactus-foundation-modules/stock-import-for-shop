@@ -1,6 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { TabStrip } from '@/components/admin/TabStrip'
+import { useTabParam } from '@/components/admin/useTabParam'
+import { SettingsHeaderActions, SettingsHeaderStatus } from '@/components/admin/SettingsHeaderActions'
 import { FREQUENCY_OPTIONS } from '@/modules/stock-import-for-shop/lib/schedule'
 import type {
   StkLogEntry,
@@ -58,7 +61,15 @@ const STATUS_WORD: Record<StkLogEntry['status'], string> = {
   CANCELLED: 'Stopped',
 }
 
+const VIEWS = [
+  { key: 'settings', label: 'Settings' },
+  { key: 'missing', label: 'Products not in the file' },
+  { key: 'log', label: 'Recent checks' },
+] as const
+type View = typeof VIEWS[number]['key']
+
 export function StockImportSettingsTab() {
+  const [view, setView] = useTabParam<View>('view', 'settings', VIEWS.map((v) => v.key))
   const [settings, setSettings] = useState<StkSettings | null>(null)
   const [password, setPassword] = useState('')
   const [clearPassword, setClearPassword] = useState(false)
@@ -99,8 +110,8 @@ export function StockImportSettingsTab() {
     setSettings((s) => (s ? { ...s, [key]: value } : s))
   }
 
-  async function save(event: React.FormEvent) {
-    event.preventDefault()
+  async function save(event?: React.FormEvent) {
+    event?.preventDefault()
     if (!settings) return
     setSaving(true)
     setError('')
@@ -169,6 +180,21 @@ export function StockImportSettingsTab() {
         count up to date on its own. Nothing else about your products is touched.
       </p>
 
+      <TabStrip
+        items={VIEWS.map((v) => ({ key: v.key, label: v.label, active: v.key === view, onClick: () => setView(v.key) }))}
+      />
+
+      {view === 'settings' && (
+        <>
+          <SettingsHeaderActions>
+            <SettingsHeaderStatus message={saved && !error ? 'Saved' : null} error={error} />
+            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+          </SettingsHeaderActions>
+
+          <div className="settings-masonry">
+            <div className="card">
       <div style={field}>
         <label style={labelText} htmlFor="stk-url">
           Address of the stock file
@@ -238,8 +264,8 @@ export function StockImportSettingsTab() {
 
       {probe && <ProbeReport probe={probe} settings={settings} />}
 
-      <hr style={hr} />
-
+            </div>
+            <div className="card">
       <h3 style={heading}>When to check</h3>
       <div style={field}>
         <label style={labelText} htmlFor="stk-frequency">
@@ -264,8 +290,8 @@ export function StockImportSettingsTab() {
         </span>
       </div>
 
-      <hr style={hr} />
-
+            </div>
+            <div className="card">
       <h3 style={heading}>What to do with the figures</h3>
 
       <div style={field}>
@@ -306,8 +332,8 @@ export function StockImportSettingsTab() {
         </span>
       </label>
 
-      <hr style={hr} />
-
+            </div>
+            <div className="card">
       <h3 style={heading}>If the file needs a login</h3>
       <p style={{ ...muted, fontSize: '0.875rem', marginTop: '-0.25rem', marginBottom: '1rem' }}>
         Most supplier feeds are open. Fill these in only if yours asks for a username and password.
@@ -362,23 +388,17 @@ export function StockImportSettingsTab() {
         </div>
       </div>
 
-      {error && (
-        <div className="alert alert-danger" style={{ marginBottom: '1rem' }}>
-          {error}
-        </div>
+            </div>
+          </div>
+        </>
       )}
-      {saved && !error && <p style={{ ...muted, marginBottom: '1rem' }}>Saved.</p>}
 
-      <button type="submit" className="btn btn-primary" disabled={saving}>
-        {saving ? 'Saving…' : 'Save settings'}
-      </button>
-
-      <hr style={hr} />
-
+      {view === 'missing' && (
       <MissingProducts configured={!!settings.csvUrl} />
+      )}
 
-      <hr style={hr} />
-
+      {view === 'log' && (
+        <>
       <h3 style={heading}>Recent checks</h3>
       {log.length === 0 ? (
         <p style={muted}>Nothing yet. The first check will show up here.</p>
@@ -414,6 +434,8 @@ export function StockImportSettingsTab() {
             </tbody>
           </table>
         </div>
+      )}
+        </>
       )}
     </form>
   )
