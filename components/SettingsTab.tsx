@@ -121,6 +121,7 @@ export function StockImportSettingsTab() {
           csvUrl: settings.csvUrl ?? '',
           skuColumn: settings.skuColumn,
           stockColumn: settings.stockColumn,
+          dueDateColumn: settings.dueDateColumn,
           frequencyHours: settings.frequencyHours,
           missingBehaviour: settings.missingBehaviour,
           enableTracking: settings.enableTracking,
@@ -157,6 +158,7 @@ export function StockImportSettingsTab() {
           csvUrl: settings.csvUrl ?? '',
           skuColumn: settings.skuColumn,
           stockColumn: settings.stockColumn,
+          dueDateColumn: settings.dueDateColumn,
         }),
       })
       const data = await res.json()
@@ -260,6 +262,22 @@ export function StockImportSettingsTab() {
           />
           <span className="field-hint">
             Often called FreeStock or Quantity. Pick the one that means &ldquo;available to sell&rdquo;.
+          </span>
+        </div>
+        <div className="field">
+          <label htmlFor="stk-due-col">
+            Column with the date it is next due in (optional)
+          </label>
+          <input
+            id="stk-due-col"
+            type="text"
+            className="form-input"
+            value={settings.dueDateColumn}
+            placeholder="e.g. DueDate"
+            onChange={(e) => set('dueDateColumn', e.target.value)}
+          />
+          <span className="field-hint">
+            A sold-out product shows &ldquo;Expected back in stock on&hellip;&rdquo; with the supplier&rsquo;s date. Only lines with none in stock are dated; a date on something in stock is ignored. Read day first (15/12/2026). Empty the box to ignore dates altogether.
           </span>
         </div>
       </div>
@@ -661,6 +679,11 @@ function ProbeReport({ probe, settings }: { probe: StkProbeResult; settings: Stk
       {!probe.stockColumnFound && (
         <p style={{ color: 'var(--color-error)', margin: '0 0 0.5rem' }}>
           There is no <strong>{settings.stockColumn}</strong> column in this file.
+        </p>
+      )}
+      {probe.dueDateColumnFound === false && (
+        <p style={{ color: 'var(--color-warning)', margin: '0 0 0.5rem' }}>
+          No <strong>{settings.dueDateColumn}</strong> column in this file, so no due dates will be read. Stock counts are not affected; empty the due date box if your supplier never sends dates.
         </p>
       )}
 

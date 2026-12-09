@@ -9,6 +9,7 @@ const Body = z.object({
   csvUrl: z.string().optional(),
   skuColumn: z.string().optional(),
   stockColumn: z.string().optional(),
+  dueDateColumn: z.string().optional(),
 })
 
 // Reads the supplier's file and reports what it found, changing nothing. Takes
@@ -29,7 +30,8 @@ export async function POST(request: Request) {
     const result = await probeFeed(
       url,
       parsed.data.skuColumn?.trim() || saved.skuColumn,
-      parsed.data.stockColumn?.trim() || saved.stockColumn
+      parsed.data.stockColumn?.trim() || saved.stockColumn,
+      parsed.data.dueDateColumn !== undefined ? parsed.data.dueDateColumn.trim() : saved.dueDateColumn,
     )
     return NextResponse.json({ result })
   } catch (error) {

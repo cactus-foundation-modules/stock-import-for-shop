@@ -12,7 +12,7 @@ import type { StkProbeResult } from '@/modules/stock-import-for-shop/lib/types'
 
 const SAMPLE_ROWS = 5
 
-export async function probeFeed(url: string, skuColumn: string, stockColumn: string): Promise<StkProbeResult> {
+export async function probeFeed(url: string, skuColumn: string, stockColumn: string, dueDateColumn = ''): Promise<StkProbeResult> {
   const body = await fetchFeed(url)
   const shopSkus = await getSkuStock()
   const shopKeys = new Set(shopSkus.map((p) => normaliseSku(p.sku)).filter(Boolean))
@@ -22,6 +22,7 @@ export async function probeFeed(url: string, skuColumn: string, stockColumn: str
   const columns = first.done ? [] : first.value
   const skuIndex = findColumn(columns, skuColumn)
   const stockIndex = findColumn(columns, stockColumn)
+  const dueDateColumnFound = dueDateColumn.trim() ? findColumn(columns, dueDateColumn) !== -1 : null
 
   const sampleRows: string[][] = []
   const badValueExamples: string[] = []
@@ -55,6 +56,7 @@ export async function probeFeed(url: string, skuColumn: string, stockColumn: str
     missingSkus,
     skuColumnFound: skuIndex !== -1,
     stockColumnFound: stockIndex !== -1,
+    dueDateColumnFound,
     badValueExamples,
     bytes: body.bytes,
   }

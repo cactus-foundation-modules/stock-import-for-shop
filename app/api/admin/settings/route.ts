@@ -15,6 +15,8 @@ const Body = z.object({
   csvUrl: z.string().nullable().optional(),
   skuColumn: z.string().min(1).max(200).optional(),
   stockColumn: z.string().min(1).max(200).optional(),
+  // Blank switches due dates off.
+  dueDateColumn: z.string().max(200).optional(),
   frequencyHours: z.number().int().optional(),
   missingBehaviour: z.enum(['IGNORE', 'ZERO']).optional(),
   enableTracking: z.boolean().optional(),

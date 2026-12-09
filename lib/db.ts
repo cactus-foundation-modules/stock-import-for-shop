@@ -23,6 +23,7 @@ const DEFAULTS: StkSettings = {
   csvUrl: null,
   skuColumn: 'ProductCode',
   stockColumn: 'FreeStock',
+  dueDateColumn: 'DueDate',
   frequencyHours: 24,
   missingBehaviour: 'IGNORE',
   enableTracking: true,
@@ -36,6 +37,9 @@ function mapSettings(row: Record<string, unknown>): StkSettings {
     csvUrl: (row.csv_url as string | null) ?? null,
     skuColumn: (row.sku_column as string | null) || DEFAULTS.skuColumn,
     stockColumn: (row.stock_column as string | null) || DEFAULTS.stockColumn,
+    // Absent on an install whose migration has not run yet: dates not read.
+    // Blank is the owner switching them off.
+    dueDateColumn: typeof row.due_date_column === 'string' ? row.due_date_column : '',
     frequencyHours: Number(row.frequency_hours ?? DEFAULTS.frequencyHours),
     missingBehaviour: row.missing_behaviour === 'ZERO' ? 'ZERO' : 'IGNORE',
     enableTracking: row.enable_tracking !== false,
@@ -89,6 +93,11 @@ export async function updateSettings(patch: StkSettingsPatch): Promise<void> {
   if (patch.csvUrl !== undefined) {
     const value = patch.csvUrl?.trim() ? patch.csvUrl.trim() : null
     await prisma.$executeRaw`UPDATE "stk_settings" SET "csv_url" = ${value} WHERE "id" = ${SINGLETON}`
+  }
+  // Clearable like csvUrl: an emptied box switches the dates off.
+  if (patch.dueDateColumn !== undefined) {
+    const value = patch.dueDateColumn?.trim() ?? ''
+    await prisma.$executeRaw`UPDATE "stk_settings" SET "due_date_column" = ${value} WHERE "id" = ${SINGLETON}`
   }
   if (patch.authUser !== undefined) {
     const value = patch.authUser?.trim() ? patch.authUser.trim() : null
@@ -374,7 +383,12 @@ export async function listLog(limit = 20): Promise<StkLogEntry[]> {
 // ---------------------------------------------------------------------------
 
 /** One product's SKU exactly as stored, with what the shop believes about it. */
-export type ShopSku = { sku: string; stock: number | null; tracked: boolean; physical: boolean }
+export type ShopSku = {
+  sku: string; stock: number | null; tracked: boolean; physical: boolean
+  // The day the shop has it due back, 'YYYY-MM-DD', so a run only writes the
+  // dates that actually moved.
+  due: string | null
+}
 
 /**
  * Every product that carries a SKU, with the stock count it has now. All three
@@ -386,9 +400,9 @@ export type ShopSku = { sku: string; stock: number | null; tracked: boolean; phy
  */
 export async function getSkuStock(): Promise<ShopSku[]> {
   const rows = await prisma.$queryRaw<
-    { sku: string; stock_count: number | null; track_inventory: boolean; type: string }[]
+    { sku: string; stock_count: number | null; track_inventory: boolean; type: string; due: string | null }[]
   >`
-    SELECT "sku", "stock_count", "track_inventory", "type"
+    SELECT "sku", "stock_count", "track_inventory", "type", to_char("restock_expected_date", 'YYYY-MM-DD') AS "due"
     FROM "shp_products" WHERE "sku" IS NOT NULL AND btrim("sku") <> ''
   `
   return rows.map((row) => ({
@@ -396,6 +410,7 @@ export async function getSkuStock(): Promise<ShopSku[]> {
     stock: row.stock_count === null ? null : Number(row.stock_count),
     tracked: row.track_inventory === true,
     physical: row.type === 'PHYSICAL',
+    due: row.due ?? null,
   }))
 }
 
@@ -531,5 +546,25 @@ export async function applyStockBatch(batch: [string, number][], enableTracking:
     FROM (VALUES ${values}) AS v("sku", "qty")
     WHERE p."sku" = v."sku"
       ${changedClause}
+  `
+}
+
+/**
+ * Writes one batch of (SKU, due date) pairs - null clears the date - in a
+ * single statement, matched SKU to SKU exactly like applyStockBatch. Only rows
+ * whose date actually differs are touched. The stock count is not this
+ * function's business, and nothing here can make a product buyable or not:
+ * the date is only ever shown while the product is sold out.
+ */
+export async function applyDueDateBatch(batch: [string, string | null][]): Promise<number> {
+  if (batch.length === 0) return 0
+  const values = Prisma.join(batch.map(([sku, due]) => Prisma.sql`(${sku}::text, ${due}::date)`))
+  return prisma.$executeRaw`
+    UPDATE "shp_products" AS p SET
+      "restock_expected_date" = v."due",
+      "updated_at" = CURRENT_TIMESTAMP
+    FROM (VALUES ${values}) AS v("sku", "due")
+    WHERE p."sku" = v."sku"
+      AND p."restock_expected_date" IS DISTINCT FROM v."due"
   `
 }

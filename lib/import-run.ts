@@ -2,6 +2,7 @@ import { iterateCsvRows } from '@/modules/stock-import-for-shop/lib/csv'
 import { buildStockDiff, MissingColumnError } from '@/modules/stock-import-for-shop/lib/diff'
 import { fetchFeed, FeedError } from '@/modules/stock-import-for-shop/lib/fetch-feed'
 import {
+  applyDueDateBatch,
   applyStockBatch,
   claimJob,
   finishJob,
@@ -72,8 +73,16 @@ export async function startRun(trigger: StkTrigger, runBy: string | null): Promi
       shopSkus,
       settings.skuColumn,
       settings.stockColumn,
-      { missingBehaviour: settings.missingBehaviour, enableTracking: settings.enableTracking }
+      { missingBehaviour: settings.missingBehaviour, enableTracking: settings.enableTracking, dueDateColumn: settings.dueDateColumn }
     )
+
+    // Due dates go in straight away, in batches, rather than through the
+    // resumable queue below: only the dates that moved are listed, which on a
+    // normal day is a handful, and a run that ran out of clock half-way would
+    // only mean some dates catch up on the next one.
+    for (let i = 0; i < diff.dueDates.length; i += BATCH_SIZE) {
+      await applyDueDateBatch(diff.dueDates.slice(i, i + BATCH_SIZE))
+    }
 
     await saveFetchResult({
       pending: diff.pending,

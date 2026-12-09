@@ -70,14 +70,13 @@ suite('the raw SQL this module ships, against a real Postgres', () => {
         "track_inventory" BOOLEAN NOT NULL DEFAULT false,
         "low_stock_threshold" INTEGER,
         "low_stock_alerted_at" TIMESTAMP(3),
+        "restock_expected_date" DATE,
         "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `)
-    const migration = readFileSync(
-      join(process.cwd(), 'modules/stock-import-for-shop/migrations/001_initial.sql'),
-      'utf8'
-    )
-    await client.query(migration)
+    for (const file of ['001_initial.sql', '002_due_date_column.sql']) {
+      await client.query(readFileSync(join(process.cwd(), 'modules/stock-import-for-shop/migrations', file), 'utf8'))
+    }
   }, 180_000)
 
   afterAll(async () => {
@@ -151,6 +150,38 @@ suite('the raw SQL this module ships, against a real Postgres', () => {
     ])
     // Restocking above the threshold has to re-arm shop's low-stock alert.
     expect(rows.rows[2].low_stock_alerted_at).toBeNull()
+  })
+
+  it('defaults the due-date column to DueDate and survives a second run of 002', async () => {
+    await client.query(readFileSync(join(process.cwd(), 'modules/stock-import-for-shop/migrations/002_due_date_column.sql'), 'utf8'))
+    const rows = await client.query(`SELECT "due_date_column" FROM "stk_settings"`)
+    expect(rows.rows[0].due_date_column).toBe('DueDate')
+  })
+
+  it('reads due dates back as plain days and writes only the ones that moved', async () => {
+    await client.query(`DELETE FROM "shp_products"`)
+    await client.query(`
+      INSERT INTO "shp_products" ("sku", "stock_count", "restock_expected_date")
+      VALUES ('AC1', 0, NULL), ('AC2', 0, '2026-09-01'), ('AC3', 4, '2026-07-01')
+    `)
+    // Same statement as getSkuStock.
+    const read = await client.query(
+      `SELECT "sku", to_char("restock_expected_date", 'YYYY-MM-DD') AS "due" FROM "shp_products" ORDER BY "sku"`
+    )
+    expect(read.rows.map((r) => [r.sku, r.due])).toEqual([['AC1', null], ['AC2', '2026-09-01'], ['AC3', '2026-07-01']])
+
+    // Same statement as applyDueDateBatch: AC1 gains one, AC2 agrees, AC3 is cleared.
+    const written = await client.query(
+      `UPDATE "shp_products" AS p SET "restock_expected_date" = v."due", "updated_at" = CURRENT_TIMESTAMP
+       FROM (VALUES ($1::text, $2::date), ($3::text, $4::date), ($5::text, $6::date)) AS v("sku", "due")
+       WHERE p."sku" = v."sku" AND p."restock_expected_date" IS DISTINCT FROM v."due"`,
+      ['AC1', '2026-08-13', 'AC2', '2026-09-01', 'AC3', null]
+    )
+    expect(written.rowCount).toBe(2)
+    const after = await client.query(
+      `SELECT "sku", to_char("restock_expected_date", 'YYYY-MM-DD') AS "due" FROM "shp_products" ORDER BY "sku"`
+    )
+    expect(after.rows.map((r) => [r.sku, r.due])).toEqual([['AC1', '2026-08-13'], ['AC2', '2026-09-01'], ['AC3', null]])
   })
 
   it('switches tracking on for physical products only, even when the count already agrees', async () => {

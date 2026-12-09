@@ -12,6 +12,8 @@ export type StkSettings = {
   csvUrl: string | null
   skuColumn: string
   stockColumn: string
+  /** The column saying when a line is next due in. '' = dates not read. */
+  dueDateColumn: string
   /** 0 = automatic runs off; otherwise hours between runs. */
   frequencyHours: number
   missingBehaviour: StkMissingBehaviour
@@ -101,6 +103,8 @@ export type StkProbeResult = {
   missingSkus: number
   skuColumnFound: boolean
   stockColumnFound: boolean
+  /** Null when no due-date column is set, so there was nothing to look for. */
+  dueDateColumnFound: boolean | null
   /** Rows whose stock cell was not a whole number, capped for display. */
   badValueExamples: string[]
   bytes: number

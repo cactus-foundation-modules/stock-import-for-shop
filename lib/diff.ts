@@ -1,4 +1,5 @@
 import { findColumn, normaliseSku, parseStockValue } from '@/modules/stock-import-for-shop/lib/csv'
+import { parseLooseCalendarDay } from '@/modules/shop/lib/sold-out'
 import type { ShopSku } from '@/modules/stock-import-for-shop/lib/db'
 import type { StkMissingBehaviour } from '@/modules/stock-import-for-shop/lib/types'
 
@@ -24,12 +25,18 @@ export type StockDiff = {
   zeroed: number
   /** Unreadable stock cells, capped - enough to show the owner the shape of it. */
   badValues: string[]
+  /** (SKU as the shop stores it, due date or null to clear) pairs to write. */
+  dueDates: [string, string | null][]
+  /** False when a due-date column is set but the file has none. Null when unset. */
+  dueDateColumnFound: boolean | null
 }
 
 export type DiffOptions = {
   missingBehaviour: StkMissingBehaviour
   /** Whether matched products should also have inventory tracking switched on. */
   enableTracking: boolean
+  /** The column holding each line's due date. Blank or absent: dates not read. */
+  dueDateColumn?: string
 }
 
 const BAD_VALUE_EXAMPLES = 5
@@ -83,6 +90,13 @@ export function buildStockDiff(
   const stockIndex = findColumn(heading, stockColumn)
   if (skuIndex === -1) throw new MissingColumnError(skuColumn, heading)
   if (stockIndex === -1) throw new MissingColumnError(stockColumn, heading)
+  // Unlike the two above, a missing due-date column does not stop the run: the
+  // stock counts are the job, the dates a courtesy. It is reported instead, and
+  // no date is touched, because a file that has lost the column is not saying
+  // every product has none due.
+  const wantDue = (options.dueDateColumn ?? '').trim()
+  const dueIndex = wantDue ? findColumn(heading, wantDue) : -1
+  const dueWrites = new Map<string, string | null>()
 
   // Keyed by the shop's own SKU, so a code appearing twice in the file resolves
   // to one write rather than two contradictory ones in the same statement. The
@@ -117,6 +131,23 @@ export function buildStockDiff(
 
     const raw = row[stockIndex] ?? ''
     const quantity = parseStockValue(raw)
+
+    // The due date, only for a line the supplier has none of. Suppliers date
+    // their next delivery whether or not the shelf is empty (most dated lines
+    // in a real feed are in stock), and a date on something in stock is not a
+    // restock date - so an in-stock line clears it instead. Day first, as
+    // British warehouse systems write it. An unreadable date, or a line whose
+    // count could not be read, leaves the date exactly as it was.
+    if (dueIndex !== -1 && quantity !== null) {
+      const due = quantity > 0 ? null : parseLooseCalendarDay(row[dueIndex] ?? '')
+      if (due !== undefined) {
+        for (const product of products) {
+          if (product.due !== due) dueWrites.set(product.sku, due)
+          else dueWrites.delete(product.sku)
+        }
+      }
+    }
+
     if (quantity === null) {
       // A blank cell is the supplier saying nothing, not saying none. Leave the
       // count alone and note it, rather than zeroing a product on a typo.
@@ -156,5 +187,9 @@ export function buildStockDiff(
     if (originalStock.get(sku) !== quantity) changed++
   }
 
-  return { pending: [...writes.entries()], rowsInFile, matched, unmatched, missing, changed, zeroed, badValues }
+  return {
+    pending: [...writes.entries()], rowsInFile, matched, unmatched, missing, changed, zeroed, badValues,
+    dueDates: [...dueWrites.entries()],
+    dueDateColumnFound: wantDue ? dueIndex !== -1 : null,
+  }
 }
